@@ -511,6 +511,30 @@
     });
   }
 
+  function calcInclusiveDays(startStr, endStr) {
+    if (!startStr || !endStr) return 7;
+    const msPerDay = 24 * 60 * 60 * 1000;
+    const diff = Math.round((TodoData.parseDateStr(endStr) - TodoData.parseDateStr(startStr)) / msPerDay);
+    return Math.max(1, diff + 1);
+  }
+
+  function updateTierPeriodPreview() {
+    const startEl = document.getElementById('tier-anchor-input');
+    const endEl = document.getElementById('tier-end-input');
+    const previewEl = document.getElementById('tier-period-preview');
+    if (!startEl || !endEl || !previewEl) return;
+
+    const startVal = startEl.value || TodoData.getTodayStr();
+    let endVal = endEl.value || TodoData.addDays(startVal, 6);
+    if (endVal < startVal) {
+      endVal = startVal;
+      endEl.value = endVal;
+    }
+    endEl.min = startVal;
+    const days = calcInclusiveDays(startVal, endVal);
+    previewEl.textContent = `📅 선택된 주기: ${startVal} ~ ${endVal} (총 ${days}일간)`;
+  }
+
   function resetTierForm() {
     const today = TodoData.getTodayStr();
     const editIdEl = document.getElementById('tier-edit-id');
@@ -522,15 +546,16 @@
     if (cancelBtn) cancelBtn.classList.add('hidden');
     if (submitBtn) submitBtn.textContent = '+ 새 선물 추가하기';
     const nameEl = document.getElementById('tier-name-input');
-    const daysEl = document.getElementById('tier-cycle-days-input');
     const ptsEl = document.getElementById('tier-points-input');
     const anchorEl = document.getElementById('tier-anchor-input');
+    const endEl = document.getElementById('tier-end-input');
     if (nameEl) nameEl.value = '';
-    if (daysEl) daysEl.value = '7';
     if (ptsEl) ptsEl.value = '500';
     if (anchorEl) anchorEl.value = today;
+    if (endEl) endEl.value = TodoData.addDays(today, 6);
     selectedGiftEmoji = '🎁';
     renderGiftEmojiPicker();
+    updateTierPeriodPreview();
   }
 
   function renderGiftEmojiPicker() {
@@ -551,24 +576,32 @@
   }
 
   function startEditTier(tier) {
+    const startVal = tier.cycleStart || tier.anchorDate || TodoData.getTodayStr();
+    const endVal = tier.cycleEnd || TodoData.addDays(startVal, Math.max(1, Number(tier.cycleDays || 7)) - 1);
     document.getElementById('tier-edit-id').value = tier.id;
     document.getElementById('tier-form-title').textContent = `✏️ "${tier.name}" 주기·목표 편집`;
     document.getElementById('btn-tier-cancel-edit').classList.remove('hidden');
     document.getElementById('btn-tier-submit').textContent = '💾 선물 설정 수정 저장';
     document.getElementById('tier-name-input').value = tier.name || '';
-    document.getElementById('tier-cycle-days-input').value = String(tier.cycleDays || 7);
     document.getElementById('tier-points-input').value = String(tier.targetPoints || tier.points || 500);
-    document.getElementById('tier-anchor-input').value = tier.anchorDate || TodoData.getTodayStr();
+    document.getElementById('tier-anchor-input').value = startVal;
+    document.getElementById('tier-end-input').value = endVal;
     selectedGiftEmoji = tier.emoji || '🎁';
     renderGiftEmojiPicker();
+    updateTierPeriodPreview();
     document.getElementById('tier-name-input').focus();
   }
 
   function renderAdminGift() {
     const anchorEl = document.getElementById('tier-anchor-input');
+    const endEl = document.getElementById('tier-end-input');
     if (anchorEl && !anchorEl.value) {
       anchorEl.value = TodoData.getTodayStr();
     }
+    if (endEl && !endEl.value) {
+      endEl.value = TodoData.addDays(anchorEl ? anchorEl.value : TodoData.getTodayStr(), 6);
+    }
+    updateTierPeriodPreview();
     renderGiftEmojiPicker();
 
     const today = TodoData.getTodayStr();
@@ -1265,11 +1298,19 @@
       });
     }
 
-    // Admin Gift Settings (Per-Gift Custom Cycle Days + Edit/Add)
+    // Admin Gift Settings (Per-Gift Calendar Start/End Date Picker + Edit/Add)
+    const startDateInput = document.getElementById('tier-anchor-input');
+    const endDateInput = document.getElementById('tier-end-input');
+    if (startDateInput) startDateInput.addEventListener('change', updateTierPeriodPreview);
+    if (endDateInput) endDateInput.addEventListener('change', updateTierPeriodPreview);
+
     document.querySelectorAll('.cycle-preset-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const daysInput = document.getElementById('tier-cycle-days-input');
-        if (daysInput) daysInput.value = btn.dataset.days;
+        const startVal = (startDateInput && startDateInput.value) || TodoData.getTodayStr();
+        const days = Math.max(1, Number(btn.dataset.days || 7));
+        if (startDateInput && !startDateInput.value) startDateInput.value = startVal;
+        if (endDateInput) endDateInput.value = TodoData.addDays(startVal, days - 1);
+        updateTierPeriodPreview();
       });
     });
 
@@ -1285,9 +1326,11 @@
       if (!isAdminUnlocked) return;
       const editId = document.getElementById('tier-edit-id').value.trim();
       const name = document.getElementById('tier-name-input').value.trim();
-      const cycleDays = Math.max(1, Math.min(365, Number(document.getElementById('tier-cycle-days-input').value || 7)));
       const pts = Math.max(10, Number(document.getElementById('tier-points-input').value || 100));
       const anchorDate = document.getElementById('tier-anchor-input').value || TodoData.getTodayStr();
+      let endDate = document.getElementById('tier-end-input').value || TodoData.addDays(anchorDate, 6);
+      if (endDate < anchorDate) endDate = anchorDate;
+      const cycleDays = calcInclusiveDays(anchorDate, endDate);
       if (!name) return;
 
       if (!Array.isArray(state.giftConfig.tiers)) state.giftConfig.tiers = [];
@@ -1298,6 +1341,7 @@
           target.cycleDays = cycleDays;
           target.points = pts;
           target.anchorDate = anchorDate;
+          target.endDate = endDate;
           target.emoji = selectedGiftEmoji;
         }
       } else {
@@ -1307,6 +1351,7 @@
           cycleDays,
           points: pts,
           anchorDate,
+          endDate,
           emoji: selectedGiftEmoji
         });
       }
