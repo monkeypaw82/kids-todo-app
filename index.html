@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261122-2" />
+  <link rel="stylesheet" href="styles.css?v=20261204-1" />
   <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js" defer></script>
 </head>
 <body>
@@ -429,50 +429,56 @@
         <!-- ADMIN TAB 2: 선물 설정 & 수령 처리 -->
         <section id="admin-panel-gift" class="admin-panel">
           <div class="admin-two-col">
-            <div class="logs-column">
-              <!-- Custom Cycle Days Form -->
-              <form id="admin-cycle-form" class="form-section-box">
-                <h3 class="form-section-title">🗓️ 선물 주기 직접 설정</h3>
+            <!-- Add / Edit Per-Gift Cycle & Target Form -->
+            <form id="admin-tier-add-form" class="form-section-box">
+              <div class="card-header-row compact">
+                <h3 id="tier-form-title" class="form-section-title">➕ 선물 항목 추가 / 개별 주기 설정</h3>
+                <button type="button" id="btn-tier-cancel-edit" class="btn btn-soft-sm hidden">편집 취소</button>
+              </div>
+              <input id="tier-edit-id" type="hidden" />
+
+              <div class="form-group">
+                <label for="tier-name-input">선물 이름</label>
+                <input id="tier-name-input" type="text" maxlength="30" required placeholder="예: 레고 브릭 세트, 아이스크림 쿠폰" />
+              </div>
+
+              <div class="form-row-2">
                 <div class="form-group">
                   <div class="label-row">
-                    <label for="gift-cycle-days">주기 일수 (1~90일 자유 입력)</label>
+                    <label for="tier-cycle-days-input">주기 (일 단위)</label>
                     <div class="quick-day-btns">
+                      <button type="button" class="text-link-btn cycle-preset-btn" data-days="5">5일</button>
                       <button type="button" class="text-link-btn cycle-preset-btn" data-days="7">7일</button>
                       <button type="button" class="text-link-btn cycle-preset-btn" data-days="10">10일</button>
                       <button type="button" class="text-link-btn cycle-preset-btn" data-days="14">14일</button>
                       <button type="button" class="text-link-btn cycle-preset-btn" data-days="30">30일</button>
                     </div>
                   </div>
-                  <input id="gift-cycle-days" type="number" min="1" max="90" value="7" required />
-                  <small class="help-text">예: 7일 주기 600점, 10일 주기 800점 등 원하는 기간으로 자유롭게 설정하세요.</small>
-                </div>
-                <button type="submit" class="btn btn-primary">💾 주기 일수 저장</button>
-              </form>
-
-              <!-- Add Score-Based Gift Tier Form -->
-              <form id="admin-tier-add-form" class="form-section-box">
-                <h3 class="form-section-title">➕ 목표 점수별 선물 추가</h3>
-                <div class="form-row-2">
-                  <div class="form-group">
-                    <label for="tier-points-input">목표 점수 (점)</label>
-                    <input id="tier-points-input" type="number" min="10" max="9000" step="10" value="600" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="tier-name-input">선물 이름</label>
-                    <input id="tier-name-input" type="text" maxlength="30" required placeholder="예: 레고 세트, 아이스크림" />
-                  </div>
+                  <input id="tier-cycle-days-input" type="number" min="1" max="365" value="7" required />
                 </div>
                 <div class="form-group">
-                  <label>선물 아이콘</label>
-                  <div id="gift-emoji-picker" class="emoji-picker"></div>
+                  <label for="tier-points-input">목표 점수 (점)</label>
+                  <input id="tier-points-input" type="number" min="10" max="36500" step="10" value="500" required />
                 </div>
-                <button type="submit" class="btn btn-primary">+ 목표 점수 선물 추가</button>
-              </form>
-            </div>
+              </div>
 
-            <!-- Configured Tiers + Claim Management -->
+              <div class="form-group">
+                <label for="tier-anchor-input">주기 시작일</label>
+                <input id="tier-anchor-input" type="date" required />
+                <small class="help-text">선택한 시작일부터 입력한 주기(일) 단위로 점수가 자동 집계됩니다.</small>
+              </div>
+
+              <div class="form-group">
+                <label>선물 아이콘</label>
+                <div id="gift-emoji-picker" class="emoji-picker"></div>
+              </div>
+
+              <button type="submit" id="btn-tier-submit" class="btn btn-primary">+ 새 선물 추가하기</button>
+            </form>
+
+            <!-- Configured Tiers + Per-Gift Edit & Claim Management -->
             <div class="form-section-box">
-              <h3 class="form-section-title">🏆 목표 점수별 선물 목록 & 수령 확인</h3>
+              <h3 class="form-section-title">🏆 선물 목록 (항목별 주기 편집 · 수령 확인)</h3>
               <div id="admin-gift-status-box" class="admin-gift-status-box"></div>
               <ul id="admin-gift-tiers-list" class="admin-task-list">
                 <!-- Rendered by JS -->
@@ -726,10 +732,10 @@
     </div>
   </div>
 
-  <script src="data.js?v=20261122-2"></script>
-  <script src="photo-editor.js?v=20261122-2"></script>
-  <script src="sms-service.js?v=20261122-2"></script>
-  <script src="sync-service.js?v=20261122-2"></script>
-  <script src="app.js?v=20261122-2"></script>
+  <script src="data.js?v=20261204-1"></script>
+  <script src="photo-editor.js?v=20261204-1"></script>
+  <script src="sms-service.js?v=20261204-1"></script>
+  <script src="sync-service.js?v=20261204-1"></script>
+  <script src="app.js?v=20261204-1"></script>
 </body>
 </html>

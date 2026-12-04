@@ -193,9 +193,9 @@
         cycleDays: 7,
         anchorDate: addDays(today, -5),
         tiers: [
-          { id: 'tier_1', points: 350, name: '아이스크림 쿠폰', emoji: '🍦' },
-          { id: 'tier_2', points: 500, name: '포켓몬 카드 팩', emoji: '🃏' },
-          { id: 'tier_3', points: 600, name: '레고 브릭 세트', emoji: '🧱' }
+          { id: 'tier_1', cycleDays: 5, anchorDate: addDays(today, -3), points: 350, name: '아이스크림 쿠폰', emoji: '🍦' },
+          { id: 'tier_2', cycleDays: 7, anchorDate: addDays(today, -5), points: 500, name: '포켓몬 카드 팩', emoji: '🃏' },
+          { id: 'tier_3', cycleDays: 14, anchorDate: addDays(today, -5), points: 900, name: '레고 브릭 세트', emoji: '🧱' }
         ]
       },
       giftClaims: [],
@@ -344,22 +344,32 @@
     if (!merged.settings.kakaoReceiver) merged.settings.kakaoReceiver = '민수';
     if (merged.settings.kakaoJsKey === undefined) merged.settings.kakaoJsKey = '';
 
-    // Migrate legacy single-gift config to tiers array if needed
+    // Migrate legacy single-gift config to per-tier cycle array if needed
     if (!merged.giftConfig) merged.giftConfig = base.giftConfig;
+    const defaultCycleDays = Math.max(1, Number(merged.giftConfig.cycleDays || 7));
+    const defaultAnchor = merged.giftConfig.anchorDate || getTodayStr();
     const tiersArr = toArray(merged.giftConfig.tiers);
     if (tiersArr.length === 0) {
       merged.giftConfig.tiers = [
         {
           id: uid('tier'),
+          cycleDays: defaultCycleDays,
+          anchorDate: defaultAnchor,
           points: Number(merged.giftConfig.requiredPoints || 500),
           name: merged.giftConfig.name || '레고 브릭 세트',
           emoji: merged.giftConfig.emoji || '🎁'
         }
       ];
     } else {
-      merged.giftConfig.tiers = tiersArr;
+      merged.giftConfig.tiers = tiersArr.map((t) =>
+        Object.assign({}, t, {
+          cycleDays: Math.max(1, Number(t.cycleDays || defaultCycleDays)),
+          anchorDate: t.anchorDate || defaultAnchor,
+          points: Math.max(10, Number(t.points || 100))
+        })
+      );
     }
-    merged.giftConfig.tiers.sort((a, b) => Number(a.points) - Number(b.points));
+    merged.giftConfig.tiers.sort((a, b) => Number(a.cycleDays) - Number(b.cycleDays) || Number(a.points) - Number(b.points));
     return merged;
   }
 
@@ -465,36 +475,46 @@
   function getCurrentGiftCycle(state, refDateStr) {
     const ref = refDateStr || getTodayStr();
     const cfg = state.giftConfig || {};
-    const cycleDays = Math.max(1, Number(cfg.cycleDays || 7));
-    const anchor = cfg.anchorDate || ref;
-
+    const defaultCycleDays = Math.max(1, Number(cfg.cycleDays || 7));
+    const defaultAnchor = cfg.anchorDate || ref;
     const msPerDay = 24 * 60 * 60 * 1000;
-    const diffDays = Math.floor((parseDateStr(ref) - parseDateStr(anchor)) / msPerDay);
-    const cycleIndex = diffDays >= 0 ? Math.floor(diffDays / cycleDays) : 0;
-    const cycleStart = addDays(anchor, cycleIndex * cycleDays);
-    const cycleEnd = addDays(cycleStart, cycleDays - 1);
-    const cycleKey = `${cycleStart}~${cycleEnd}`;
 
-    let passedDays = 0;
-    let cyclePoints = 0;
-    for (let i = 0; i < cycleDays; i++) {
-      const d = addDays(cycleStart, i);
-      const sum = getDaySummary(state, d);
-      if (sum.passed) passedDays++;
-      cyclePoints += sum.netPoints;
-    }
-
-    const safePoints = Math.max(0, cyclePoints);
-    const tiers = (Array.isArray(cfg.tiers) ? cfg.tiers : [])
+    const tiers = toArray(cfg.tiers)
       .slice()
-      .sort((a, b) => Number(a.points) - Number(b.points))
+      .sort((a, b) => Number(a.cycleDays || defaultCycleDays) - Number(b.cycleDays || defaultCycleDays) || Number(a.points) - Number(b.points))
       .map((tier) => {
+        const cycleDays = Math.max(1, Number(tier.cycleDays || defaultCycleDays));
+        const anchor = tier.anchorDate || defaultAnchor;
+        const diffDays = Math.floor((parseDateStr(ref) - parseDateStr(anchor)) / msPerDay);
+        const cycleIndex = diffDays >= 0 ? Math.floor(diffDays / cycleDays) : 0;
+        const cycleStart = addDays(anchor, cycleIndex * cycleDays);
+        const cycleEnd = addDays(cycleStart, cycleDays - 1);
+        const cycleKey = `${cycleStart}~${cycleEnd}`;
+
+        let passedDays = 0;
+        let cyclePoints = 0;
+        for (let i = 0; i < cycleDays; i++) {
+          const d = addDays(cycleStart, i);
+          const sum = getDaySummary(state, d);
+          if (sum.passed) passedDays++;
+          cyclePoints += sum.netPoints;
+        }
+
+        const safePoints = Math.max(0, cyclePoints);
         const targetPoints = Math.max(1, Number(tier.points || 100));
         const claimKey = `${cycleKey}::${tier.id}`;
         const claimed = state.giftClaims.some((c) => c.claimKey === claimKey);
         const qualified = safePoints >= targetPoints;
         const pct = Math.min(100, Math.round((safePoints / targetPoints) * 100));
+
         return Object.assign({}, tier, {
+          cycleDays,
+          anchorDate: anchor,
+          cycleStart,
+          cycleEnd,
+          cycleKey,
+          passedDays,
+          cyclePoints: safePoints,
           targetPoints,
           claimKey,
           claimed,
@@ -504,19 +524,12 @@
         });
       });
 
-    const maxTarget = tiers.length ? tiers[tiers.length - 1].targetPoints : 100;
-    const anyQualified = tiers.some((t) => t.qualified && !t.claimed);
+    const qualifiedCount = tiers.filter((t) => t.qualified && !t.claimed).length;
 
     return {
-      cycleKey,
-      cycleStart,
-      cycleEnd,
-      cycleDays,
-      passedDays,
-      cyclePoints: safePoints,
-      maxTarget,
       tiers,
-      anyQualified
+      qualifiedCount,
+      anyQualified: qualifiedCount > 0
     };
   }
 

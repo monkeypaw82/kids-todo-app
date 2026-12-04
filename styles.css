@@ -261,6 +261,21 @@ body {
   font-weight: 600;
 }
 
+.gift-cycle-chip {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  color: #0369a1;
+  background: var(--sky-soft);
+  padding: 1px 7px;
+  border-radius: 999px;
+  margin-right: 5px;
+}
+
+.hidden {
+  display: none !important;
+}
+
 .gift-tier-badge {
   font-size: 11px;
   font-weight: 800;
@@ -1761,6 +1776,7 @@ body {
 .form-group input[type="url"],
 .form-group input[type="number"],
 .form-group input[type="time"],
+.form-group input[type="date"],
 .form-group select,
 .control-group input[type="text"] {
   width: 100%;

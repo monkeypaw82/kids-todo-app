@@ -376,10 +376,12 @@
       document.getElementById('section-tasks').scrollIntoView({ behavior: 'smooth' });
     });
 
-    // Kid Gift Progress Card (Score-based Multi-Tier)
+    // Kid Gift Progress Card (Per-Gift Individual Cycle & Score)
     const cycle = TodoData.getCurrentGiftCycle(state, today);
-    document.getElementById('gift-cycle-period').textContent = `${cycle.cycleDays}일 주기 (${cycle.cycleStart} ~ ${cycle.cycleEnd})`;
-    document.getElementById('gift-cycle-score-pill').textContent = `이번 주기 ${cycle.cyclePoints}점 ⭐`;
+    document.getElementById('gift-cycle-period').textContent = '각 선물별 주기와 목표 점수를 달성해보세요!';
+    document.getElementById('gift-cycle-score-pill').textContent = cycle.anyQualified
+      ? `✨ ${cycle.qualifiedCount}개 자격 획득!`
+      : `총 ${cycle.tiers.length}개 도전 중`;
 
     const tiersListEl = document.getElementById('gift-tiers-list');
     tiersListEl.innerHTML = '';
@@ -396,13 +398,17 @@
           ? '✨ 자격 획득!'
           : `${tier.remainingPoints}점 남음`;
         const badgeClass = tier.claimed ? 'done' : tier.qualified ? 'ready' : '';
+        const shortRange = `${tier.cycleStart.slice(5)}~${tier.cycleEnd.slice(5)}`;
 
         card.innerHTML = `
           <div class="gift-tier-top">
             <div class="gift-tier-emoji">${tier.emoji || '🎁'}</div>
             <div class="gift-tier-info">
               <div class="gift-tier-name">${escapeHtml(tier.name)}</div>
-              <div class="gift-tier-target">목표 ${tier.targetPoints}점 (${cycle.cyclePoints} / ${tier.targetPoints}점)</div>
+              <div class="gift-tier-target">
+                <span class="gift-cycle-chip">${tier.cycleDays}일 주기 (${shortRange})</span>
+                <span>${tier.cyclePoints} / ${tier.targetPoints}점</span>
+              </div>
             </div>
             <span class="gift-tier-badge ${badgeClass}">${badgeText}</span>
           </div>
@@ -505,11 +511,31 @@
     });
   }
 
-  function renderAdminGift() {
-    const cfg = state.giftConfig;
-    document.getElementById('gift-cycle-days').value = String(cfg.cycleDays || 7);
+  function resetTierForm() {
+    const today = TodoData.getTodayStr();
+    const editIdEl = document.getElementById('tier-edit-id');
+    const titleEl = document.getElementById('tier-form-title');
+    const cancelBtn = document.getElementById('btn-tier-cancel-edit');
+    const submitBtn = document.getElementById('btn-tier-submit');
+    if (editIdEl) editIdEl.value = '';
+    if (titleEl) titleEl.textContent = '➕ 선물 항목 추가 / 개별 주기 설정';
+    if (cancelBtn) cancelBtn.classList.add('hidden');
+    if (submitBtn) submitBtn.textContent = '+ 새 선물 추가하기';
+    const nameEl = document.getElementById('tier-name-input');
+    const daysEl = document.getElementById('tier-cycle-days-input');
+    const ptsEl = document.getElementById('tier-points-input');
+    const anchorEl = document.getElementById('tier-anchor-input');
+    if (nameEl) nameEl.value = '';
+    if (daysEl) daysEl.value = '7';
+    if (ptsEl) ptsEl.value = '500';
+    if (anchorEl) anchorEl.value = today;
+    selectedGiftEmoji = '🎁';
+    renderGiftEmojiPicker();
+  }
 
+  function renderGiftEmojiPicker() {
     const ep = document.getElementById('gift-emoji-picker');
+    if (!ep) return;
     ep.innerHTML = '';
     GIFT_EMOJIS.forEach((em) => {
       const b = document.createElement('button');
@@ -522,18 +548,39 @@
       });
       ep.appendChild(b);
     });
+  }
+
+  function startEditTier(tier) {
+    document.getElementById('tier-edit-id').value = tier.id;
+    document.getElementById('tier-form-title').textContent = `✏️ "${tier.name}" 주기·목표 편집`;
+    document.getElementById('btn-tier-cancel-edit').classList.remove('hidden');
+    document.getElementById('btn-tier-submit').textContent = '💾 선물 설정 수정 저장';
+    document.getElementById('tier-name-input').value = tier.name || '';
+    document.getElementById('tier-cycle-days-input').value = String(tier.cycleDays || 7);
+    document.getElementById('tier-points-input').value = String(tier.targetPoints || tier.points || 500);
+    document.getElementById('tier-anchor-input').value = tier.anchorDate || TodoData.getTodayStr();
+    selectedGiftEmoji = tier.emoji || '🎁';
+    renderGiftEmojiPicker();
+    document.getElementById('tier-name-input').focus();
+  }
+
+  function renderAdminGift() {
+    const anchorEl = document.getElementById('tier-anchor-input');
+    if (anchorEl && !anchorEl.value) {
+      anchorEl.value = TodoData.getTodayStr();
+    }
+    renderGiftEmojiPicker();
 
     const today = TodoData.getTodayStr();
     const cycle = TodoData.getCurrentGiftCycle(state, today);
     document.getElementById('admin-gift-status-box').innerHTML = `
-      <div><strong>현재 주기:</strong> ${cycle.cycleStart} ~ ${cycle.cycleEnd} (${cycle.cycleDays}일 주기)</div>
-      <div><strong>이번 주기 누적 순포인트:</strong> <span style="color:var(--primary);font-weight:800;">${cycle.cyclePoints}점</span> (목표 달성 ${cycle.passedDays}일)</div>
+      <div><strong>등록된 선물:</strong> 총 ${cycle.tiers.length}개 (각 항목의 <strong>✏️ 편집</strong>을 눌러 주기 일수와 시작일을 개별 조절할 수 있습니다)</div>
     `;
 
     const listEl = document.getElementById('admin-gift-tiers-list');
     listEl.innerHTML = '';
     if (cycle.tiers.length === 0) {
-      listEl.innerHTML = '<li class="section-sub" style="padding:12px;">등록된 목표 점수별 선물이 없습니다. 좌측에서 추가해주세요.</li>';
+      listEl.innerHTML = '<li class="section-sub" style="padding:12px;">등록된 선물이 없습니다. 좌측에서 추가해주세요.</li>';
       return;
     }
 
@@ -545,7 +592,8 @@
         <div class="task-content">
           <div class="task-title">${escapeHtml(tier.name)}</div>
           <div class="task-meta">
-            <span class="pts-badge">목표 ${tier.targetPoints}점</span>
+            <span class="gift-cycle-chip">${tier.cycleDays}일 주기 (${tier.cycleStart.slice(5)}~${tier.cycleEnd.slice(5)})</span>
+            <span class="pts-badge">${tier.cyclePoints} / ${tier.targetPoints}점</span>
             <span class="section-sub">${
               tier.claimed
                 ? '🎉 수령 완료됨'
@@ -556,6 +604,7 @@
           </div>
         </div>
         <div class="admin-task-actions">
+          <button type="button" class="btn btn-soft-sm btn-tier-edit">✏️ 편집</button>
           ${
             tier.qualified && !tier.claimed
               ? '<button type="button" class="btn btn-warning btn-tier-claim" style="min-height:34px;padding:6px 10px;font-size:12px;">🎁 수령 완료</button>'
@@ -565,6 +614,10 @@
         </div>
       `;
 
+      li.querySelector('.btn-tier-edit').addEventListener('click', () => {
+        startEditTier(tier);
+      });
+
       const claimBtn = li.querySelector('.btn-tier-claim');
       if (claimBtn) {
         claimBtn.addEventListener('click', () => {
@@ -572,8 +625,8 @@
             id: TodoData.uid('gift'),
             claimKey: tier.claimKey,
             claimedAt: today,
-            cycleLabel: `${cycle.cycleStart} ~ ${cycle.cycleEnd}`,
-            giftName: `${tier.name} (${tier.targetPoints}점)`,
+            cycleLabel: `${tier.cycleStart} ~ ${tier.cycleEnd}`,
+            giftName: `${tier.name} (${tier.cycleDays}일·${tier.targetPoints}점)`,
             giftEmoji: tier.emoji || '🎁'
           });
           TodoData.saveState(state);
@@ -584,8 +637,11 @@
       }
 
       li.querySelector('.btn-tier-del').addEventListener('click', () => {
-        if (confirm(`"${tier.name} (${tier.targetPoints}점)" 선물을 목록에서 삭제할까요?`)) {
+        if (confirm(`"${tier.name} (${tier.cycleDays}일 / ${tier.targetPoints}점)" 선물을 삭제할까요?`)) {
           state.giftConfig.tiers = (state.giftConfig.tiers || []).filter((t) => t.id !== tier.id);
+          if (document.getElementById('tier-edit-id').value === tier.id) {
+            resetTierForm();
+          }
           TodoData.saveState(state);
           renderAll();
         }
@@ -1209,39 +1265,57 @@
       });
     }
 
-    // Admin Gift Settings (Custom Cycle Days + Multi-Tier Score Gifts)
+    // Admin Gift Settings (Per-Gift Custom Cycle Days + Edit/Add)
     document.querySelectorAll('.cycle-preset-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        document.getElementById('gift-cycle-days').value = btn.dataset.days;
+        const daysInput = document.getElementById('tier-cycle-days-input');
+        if (daysInput) daysInput.value = btn.dataset.days;
       });
     });
 
-    document.getElementById('admin-cycle-form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      if (!isAdminUnlocked) return;
-      const days = Math.max(1, Math.min(90, Number(document.getElementById('gift-cycle-days').value || 7)));
-      state.giftConfig.cycleDays = days;
-      TodoData.saveState(state);
-      renderAll();
-      alert(`✅ 선물 주기가 ${days}일로 저장되었습니다!`);
-    });
+    const cancelEditBtn = document.getElementById('btn-tier-cancel-edit');
+    if (cancelEditBtn) {
+      cancelEditBtn.addEventListener('click', () => {
+        resetTierForm();
+      });
+    }
 
     document.getElementById('admin-tier-add-form').addEventListener('submit', (e) => {
       e.preventDefault();
       if (!isAdminUnlocked) return;
-      const pts = Math.max(10, Number(document.getElementById('tier-points-input').value || 100));
+      const editId = document.getElementById('tier-edit-id').value.trim();
       const name = document.getElementById('tier-name-input').value.trim();
+      const cycleDays = Math.max(1, Math.min(365, Number(document.getElementById('tier-cycle-days-input').value || 7)));
+      const pts = Math.max(10, Number(document.getElementById('tier-points-input').value || 100));
+      const anchorDate = document.getElementById('tier-anchor-input').value || TodoData.getTodayStr();
       if (!name) return;
+
       if (!Array.isArray(state.giftConfig.tiers)) state.giftConfig.tiers = [];
-      state.giftConfig.tiers.push({
-        id: TodoData.uid('tier'),
-        points: pts,
-        name,
-        emoji: selectedGiftEmoji
-      });
-      state.giftConfig.tiers.sort((a, b) => Number(a.points) - Number(b.points));
-      document.getElementById('tier-name-input').value = '';
+      if (editId) {
+        const target = state.giftConfig.tiers.find((t) => t.id === editId);
+        if (target) {
+          target.name = name;
+          target.cycleDays = cycleDays;
+          target.points = pts;
+          target.anchorDate = anchorDate;
+          target.emoji = selectedGiftEmoji;
+        }
+      } else {
+        state.giftConfig.tiers.push({
+          id: TodoData.uid('tier'),
+          name,
+          cycleDays,
+          points: pts,
+          anchorDate,
+          emoji: selectedGiftEmoji
+        });
+      }
+
+      state.giftConfig.tiers.sort(
+        (a, b) => Number(a.cycleDays || 7) - Number(b.cycleDays || 7) || Number(a.points) - Number(b.points)
+      );
       TodoData.saveState(state);
+      resetTierForm();
       renderAll();
     });
 
